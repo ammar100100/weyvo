@@ -1,62 +1,34 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
-import { ArrowDownRight, ArrowRight, Check, Heart, Menu, Search, ShoppingBag, Sparkles, X } from "lucide-react";
-import { fallbackProducts, type Product } from "../lib/products";
-import { supabase } from "../lib/supabase";
-
-const money = (n:number) => `EGP ${n.toLocaleString("en-EG")}`;
-export default function Home() {
-  const [products,setProducts] = useState<Product[]>(fallbackProducts);
-  const [cart,setCart] = useState<Record<string,number>>({});
-  const [drawer,setDrawer] = useState(false);
-  const [search,setSearch] = useState("");
-  const [category,setCategory] = useState("All");
-  const [notice,setNotice] = useState("");
-  const [checkout,setCheckout] = useState(false);
-  const [customer,setCustomer] = useState({name:"",email:"",phone:"",address:""});
-  useEffect(()=>{ if(!supabase) return; supabase.from("products").select("id,slug,name,description,price,image_url,category,material,stock,featured").eq("active",true).order("featured",{ascending:false}).then(({data})=>{if(data?.length)setProducts(data as Product[])}); },[]);
-  const categories = ["All",...Array.from(new Set(products.map(p=>p.category)))];
-  const visible = useMemo(()=>products.filter(p=>(category==="All"||p.category===category)&&p.name.toLowerCase().includes(search.toLowerCase())),[products,category,search]);
-  const count = Object.values(cart).reduce((a,b)=>a+b,0);
-  const total = products.reduce((sum,p)=>sum+(cart[p.id]||0)*Number(p.price),0);
-  const add = (p:Product)=>{setCart(c=>({...c,[p.id]:(c[p.id]||0)+1}));setNotice(`${p.name} added to your bag`);setDrawer(true);};
-  async function placeOrder(e:React.FormEvent) {
-    e.preventDefault();
-    if(!supabase){setNotice("Connect Supabase in .env.local to save real orders.");return;}
-    const rows=products.filter(p=>(cart[p.id]||0)>0);
-    const {data:order,error}=await supabase.from("orders").insert({
-      customer_name:customer.name,email:customer.email,phone:customer.phone,
-      shipping_address:{address:customer.address,country:"Egypt"},subtotal:total,shipping_cost:0,total,
-      payment_method:"cash_on_delivery",status:"pending"
-    }).select("id,order_number").single();
-    if(error||!order){setNotice(error?.message||"Could not place order.");return;}
-    const items=rows.map(p=>({order_id:order.id,product_id:p.id,product_name:p.name,product_image:p.image_url,unit_price:p.price,quantity:cart[p.id],line_total:Number(p.price)*cart[p.id]}));
-    const {error:itemError}=await supabase.from("order_items").insert(items);
-    if(itemError){setNotice("Order created but item saving failed. Please contact support.");return;}
-    setCart({});setCheckout(false);setNotice(`Thank you! Order ${order.order_number} has been received.`);setDrawer(false);
-  }
-  return <main>
-    <div className="announcement">COMPLIMENTARY SHIPPING ON ORDERS OVER EGP 1,500 <span>✦</span> MADE FOR YOUR EVERYDAY</div>
-    <header className="nav wrap">
-      <button className="iconbtn mobile-menu" aria-label="Menu"><Menu size={20}/></button>
-      <a className="wordmark" href="#">weyvo<span>.</span></a>
-      <nav><a href="#shop">Shop all</a><a href="#story">Our story</a><a href="#promise">The Weyvo promise</a></nav>
-      <div className="nav-actions"><label className="searchbox"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Find your piece"/></label><button className="bag" onClick={()=>setDrawer(true)}><ShoppingBag size={19}/> <span>Bag ({count})</span></button></div>
-    </header>
-    <section className="hero wrap">
-      <div className="hero-copy"><div className="eyebrow"><Sparkles size={14}/> THE EVERYDAY COLLECTION</div><h1>Little details.<br/><em>Lasting impact.</em></h1><p>Jewellery that feels like you. Discover considered bracelets designed to go wherever your day takes you.</p><a className="primary" href="#shop">Explore the collection <ArrowRight size={17}/></a><div className="hero-note"><span className="dot"></span> YOUR NEW EVERYDAY FAVOURITE</div></div>
-      <div className="hero-art"><div className="art-label">01 / SIGNATURE SILVER</div><img src="/images/weyvo-bracelet-1.webp" alt="Weyvo silver link bracelet"/><div className="round-stamp">MADE TO<br/>MOVE WITH<br/>YOU <ArrowDownRight size={18}/></div></div>
-    </section>
-    <section className="ticker"><span>YOUR STYLE, YOUR STORY</span><b>✳</b><span>EVERYDAY ICONS</span><b>✳</b><span>MADE TO BE WORN</span><b>✳</b><span>YOUR STYLE, YOUR STORY</span></section>
-    <section id="shop" className="shop wrap">
-      <div className="section-head"><div><div className="eyebrow">THE EDIT</div><h2>Find your <em>forever piece.</em></h2></div><span className="count-label">{visible.length} PIECES</span></div>
-      <div className="filters">{categories.map(c=><button key={c} onClick={()=>setCategory(c)} className={category===c?"filter active":"filter"}>{c}</button>)}</div>
-      <div className="products">{visible.map((p,i)=><article className="product" key={p.id}><div className={`product-image shade-${i%4}`}><span className="product-tag">{p.featured?"THE WEYVO EDIT":p.category.toUpperCase()}</span><button className="heart" aria-label="Save item"><Heart size={17}/></button><img src={p.image_url||"/images/weyvo-bracelet-1.webp"} alt={p.name}/><button className="quick-add" onClick={()=>add(p)}>Add to bag <span>+</span></button></div><div className="product-info"><div><h3>{p.name}</h3><p>{p.material} · {p.category}</p></div><strong>{money(Number(p.price))}</strong></div></article>)}</div>
-      <div className="shop-foot"><span>THOUGHTFULLY CHOSEN. EFFORTLESSLY WORN.</span><a href="#promise">Why Weyvo <ArrowRight size={15}/></a></div>
-    </section>
-    <section id="story" className="story"><div className="story-image"><img src="/images/weyvo-bracelet-3.webp" alt="Silver bracelet detail"/></div><div className="story-copy"><div className="eyebrow">LESS, BUT BETTER</div><h2>Made for the moments<br/>that make <em>you.</em></h2><p>Weyvo is about the little things that make a look feel complete. Thoughtful details, easy-to-wear design, and pieces you reach for again and again.</p><a href="#shop" className="text-link">Meet your new favourite <ArrowRight size={16}/></a><div className="story-number">W / 001</div></div></section>
-    <section id="promise" className="promise wrap"><div><span className="promise-icon">01</span><h3>Everyday ready</h3><p>Versatile pieces designed to fit into your everyday rotation.</p></div><div><span className="promise-icon">02</span><h3>Thoughtful details</h3><p>Modern textures and clean lines, made to feel personal.</p></div><div><span className="promise-icon">03</span><h3>Easy gifting</h3><p>A little something special for yourself or someone you love.</p></div></section>
-    <footer><div className="footer-top wrap"><a className="wordmark" href="#">weyvo<span>.</span></a><p>Little details. Lasting impact.</p><a href="#shop">SHOP THE EDIT <ArrowRight size={15}/></a></div><div className="footer-bottom wrap"><span>© 2026 WEYVO. ALL RIGHTS RESERVED.</span><span>MADE FOR YOUR EVERYDAY.</span></div></footer>
-    {drawer&&<div className="overlay" onClick={()=>setDrawer(false)}><aside className="drawer" onClick={e=>e.stopPropagation()}><div className="drawer-head"><h2>{checkout?"Checkout":"Your bag"} <span>({count})</span></h2><button className="iconbtn" onClick={()=>{setDrawer(false);setCheckout(false)}}><X/></button></div>{notice&&<p className="notice"><Check size={15}/>{notice}</p>}{!checkout?<><div className="cart-lines">{products.filter(p=>cart[p.id]).map(p=><div className="cart-line" key={p.id}><img src={p.image_url} alt=""/><div className="line-main"><b>{p.name}</b><span>{money(Number(p.price))}</span><div className="quantity"><button onClick={()=>setCart(c=>({...c,[p.id]:Math.max(0,(c[p.id]||0)-1)}))}>−</button><span>{cart[p.id]}</span><button onClick={()=>setCart(c=>({...c,[p.id]:(c[p.id]||0)+1}))}>+</button></div></div><button className="remove" onClick={()=>setCart(c=>({...c,[p.id]:0}))}>Remove</button></div>)}</div>{count===0&&<div className="empty"><ShoppingBag size={28}/><p>Your bag is waiting for something good.</p><button className="primary" onClick={()=>setDrawer(false)}>Explore pieces</button></div>}<div className="cart-bottom"><div className="subtotal"><span>Subtotal</span><b>{money(total)}</b></div><small>Shipping calculated at checkout.</small><button disabled={!count} className="primary full" onClick={()=>{setCheckout(true);setNotice("")}}>Continue to checkout <ArrowRight size={16}/></button><p className="secure">Secure checkout · Cash on delivery</p></div></>:<form className="checkout-form" onSubmit={placeOrder}><p>Delivery details</p><input required placeholder="Full name" value={customer.name} onChange={e=>setCustomer({...customer,name:e.target.value})}/><input required type="email" placeholder="Email address" value={customer.email} onChange={e=>setCustomer({...customer,email:e.target.value})}/><input placeholder="Phone number" value={customer.phone} onChange={e=>setCustomer({...customer,phone:e.target.value})}/><textarea required placeholder="Full delivery address" value={customer.address} onChange={e=>setCustomer({...customer,address:e.target.value})}/><div className="subtotal"><span>Total</span><b>{money(total)}</b></div><button className="primary full" type="submit">Place order <ArrowRight size={16}/></button><button type="button" className="back" onClick={()=>setCheckout(false)}>Back to bag</button></form>}</aside></div>}
-  </main>
+import {useState,useEffect} from "react";
+import type {FormEvent} from "react";
+import {ShoppingBag,ArrowUpRight,ArrowRight,Check,Gift,Minus,Plus,X,Menu,Heart} from "lucide-react";
+import "./wood.css";
+const designs=[{name:"The Monogram",line:"THE FAMILY",sample:"Anderson",sub:"EST. 2026"},{name:"The Couple",line:"TOGETHER",sample:"Omar & Hana",sub:"FOREVER STARTS HERE"},{name:"The Family",line:"THE",sample:"Hassan Family",sub:"HOME IS OUR FAVORITE PLACE"},{name:"Mama's Kitchen",line:"MADE WITH LOVE",sample:"Mama",sub:"KITCHEN"}];
+const sizes=[{name:"Medium",dim:"30 × 23 cm",price:799},{name:"Large",dim:"40 × 28 cm",price:999}];
+type Item={id:string,design:number,name:string,size:number,box:boolean,message:string,qty:number};
+const egp=(v:number)=>v.toLocaleString("en-EG")+" EGP";
+const cost=(i:Item)=>sizes[i.size].price+(i.box?150:0)+(i.message?100:0);
+function Board({design=0,name="",small=false}:{design?:number,name?:string,small?:boolean}){
+ const d=designs[design],label=name.trim()||d.sample;
+ return <div className={"wv-boardstage "+(small?"wv-small":"")}><div className="wv-board"><div className="wv-groove"/><div className="wv-grain"/><div className="wv-engrave"><span>✧</span><small>{d.line}</small><strong style={{fontSize:label.length>18?"1.1em":undefined}}>{label}</strong><small>{d.sub}</small><span>✧</span></div></div></div>
+}
+export default function Home(){
+ const [design,setDesign]=useState(0),[size,setSize]=useState(0),[name,setName]=useState(""),[box,setBox]=useState(false),[message,setMessage]=useState("");
+ const [cart,setCart]=useState<Item[]>([]),[loaded,setLoaded]=useState(false),[drawer,setDrawer]=useState(false),[checkout,setCheckout]=useState(false),[done,setDone]=useState(false),[menu,setMenu]=useState(false);
+ useEffect(()=>{try{const s=localStorage.getItem("weyvo-wood-bag-v1");if(s)setCart(JSON.parse(s))}catch{}setLoaded(true)},[]);
+ useEffect(()=>{if(loaded){try{localStorage.setItem("weyvo-wood-bag-v1",JSON.stringify(cart))}catch{}}},[cart,loaded]);
+ const price=sizes[size].price+(box?150:0)+(message.trim()?100:0),total=cart.reduce((s,i)=>s+cost(i)*i.qty,0),count=cart.reduce((s,i)=>s+i.qty,0);
+ function add(){if(!name.trim()){document.getElementById("wv-name")?.focus();return}const item={id:Date.now().toString(),design,name:name.trim(),size,box,message:message.trim(),qty:1};setCart(c=>[...c,item]);setCheckout(false);setDone(false);setDrawer(true)}
+ function change(id:string,delta:number){setCart(c=>c.map(i=>i.id===id?{...i,qty:i.qty+delta}:i).filter(i=>i.qty>0))}
+ function previewOrder(e:FormEvent<HTMLFormElement>){e.preventDefault();setDone(true)}
+ return <main className="wv">
+ <div className="wv-announcement">MADE PERSONAL. MADE TO BE REMEMBERED.</div>
+ <header className="wv-header"><button className="wv-icon wv-menu" onClick={()=>setMenu(!menu)} aria-label="Menu"><Menu/></button><a className="wv-logo" href="#">WEYVO<span>.</span></a><nav className={menu?"wv-nav wv-open":"wv-nav"}><a href="#collection" onClick={()=>setMenu(false)}>Collection</a><a href="#customize" onClick={()=>setMenu(false)}>Personalize</a><a href="#story" onClick={()=>setMenu(false)}>Our story</a></nav><button className="wv-icon" onClick={()=>{setDrawer(true);setCheckout(false);setDone(false)}} aria-label="Shopping bag"><ShoppingBag size={22}/><span className="wv-count">{count}</span></button></header>
+ <section className="wv-hero"><div className="wv-herotext"><div className="wv-kicker">THE PERSONAL GIFT COLLECTION</div><h1>Make it<br/><em>mean more.</em></h1><p>Thoughtfully engraved wooden boards, made for the people and moments that matter most.</p><a className="wv-primary" href="#customize">Create your board <ArrowUpRight size={18}/></a><div className="wv-caption">PERSONALIZED IN EGYPT · MADE WITH LOVE</div></div><div className="wv-herovisual"><Board design={1}/><div className="wv-visualcaption">01 / THE COUPLE EDITION</div></div></section>
+ <div className="wv-benefits"><span><Check size={16}/> Personalized engraving</span><span><Gift size={16}/> Gift-ready options</span><span><Heart size={16}/> Made for your moments</span></div>
+ <section id="collection" className="wv-section"><div className="wv-sectionhead"><div><div className="wv-kicker">THE COLLECTION</div><h2>A gift for every story.</h2></div><a href="#customize">Customize yours <ArrowRight size={16}/></a></div><div className="wv-products">{designs.map((d,i)=><button key={d.name} className="wv-product" onClick={()=>{setDesign(i);document.getElementById("customize")?.scrollIntoView({behavior:"smooth"})}}><Board design={i} small/><div className="wv-productinfo"><strong>{d.name}</strong><span>From 799 EGP <ArrowUpRight size={14}/></span></div></button>)}</div></section>
+ <section id="customize" className="wv-custom"><div className="wv-preview"><div className="wv-kicker">LIVE ENGRAVING PREVIEW</div><Board design={design} name={name}/><p>Digital illustration · actual wood grain and engraving may vary.</p></div><div className="wv-config"><div className="wv-kicker">MAKE IT YOURS</div><h2>Your name. Your story.</h2><div className="wv-price">{egp(price)}</div><label>01 / Choose your engraving</label><div className="wv-options">{designs.map((d,i)=><button key={d.name} className={design===i?"selected":""} onClick={()=>setDesign(i)}>{d.name}</button>)}</div><label htmlFor="wv-name">02 / Enter your name or names</label><input id="wv-name" value={name} maxLength={36} onChange={e=>setName(e.target.value)} placeholder="e.g. Omar & Hana"/><label>03 / Choose your size</label><div className="wv-options">{sizes.map((s,i)=><button key={s.name} className={size===i?"selected":""} onClick={()=>setSize(i)}>{s.name}<small>{s.dim}</small></button>)}</div><label>04 / Make it a gift</label><label className="wv-check"><input type="checkbox" checked={box} onChange={e=>setBox(e.target.checked)}/> Premium gift packaging <b>+150 EGP</b></label><input value={message} maxLength={100} onChange={e=>setMessage(e.target.value)} placeholder="Optional back engraving (+100 EGP)"/><button className="wv-primary wv-wide" onClick={add}>Add to bag — {egp(price)} <ArrowRight size={18}/></button><p className="wv-muted">Cash on delivery · Preview pricing</p></div></section>
+ <section id="story" className="wv-story"><div className="wv-kicker">OUR PHILOSOPHY</div><h2>More than a gift.</h2><p>For new beginnings, family traditions, and everyday moments worth celebrating.</p><a href="#customize">Make someone's day <ArrowUpRight size={16}/></a></section><footer className="wv-footer"><b className="wv-logo">WEYVO.</b><span>PERSONAL GIFTS · EGYPT</span><span>Store preview · No real orders accepted</span></footer>
+ {drawer&&<div className="wv-overlay" onClick={()=>setDrawer(false)}><aside className="wv-drawer" role="dialog" aria-modal="true" aria-label="Shopping bag" onClick={e=>e.stopPropagation()}><div className="wv-drawerhead"><h2>{done?"Preview complete":checkout?"Checkout":"Your bag"}</h2><button className="wv-icon" aria-label="Close bag" onClick={()=>setDrawer(false)}><X/></button></div>{done?<div className="wv-confirm"><Check size={35}/><h3>Checkout preview successful.</h3><p>No order was submitted. This store is not yet connected to a live order database.</p><button className="wv-primary" onClick={()=>setDrawer(false)}>Continue exploring</button></div>:checkout?<form className="wv-checkout" onSubmit={previewOrder}><p>Demo only — please use fictional information.</p><label>Name<input required placeholder="Full name"/></label><label>Phone<input required type="tel" placeholder="01XXXXXXXXX"/></label><label>Delivery address<textarea required placeholder="City, street, building"/></label><p>Payment: Cash on delivery</p><p>Subtotal: {egp(total)} · Shipping not yet configured.</p><button className="wv-primary wv-wide" type="submit">Preview order</button><button className="wv-textbtn" type="button" onClick={()=>setCheckout(false)}>Back to bag</button></form>:<><div className="wv-cartitems">{!cart.length&&<p>Your bag is empty.</p>}{cart.map(i=><div key={i.id} className="wv-cartitem"><Board design={i.design} name={i.name} small/><div><b>{designs[i.design].name}</b><p>{i.name} · {sizes[i.size].name}</p>{i.box&&<p>Gift packaging</p>}{i.message&&<p>Back engraving: {i.message}</p>}<strong>{egp(cost(i)*i.qty)}</strong><div className="wv-qty"><button aria-label="Decrease quantity" onClick={()=>change(i.id,-1)}><Minus size={14}/></button>{i.qty}<button aria-label="Increase quantity" onClick={()=>change(i.id,1)}><Plus size={14}/></button></div></div></div>)}</div><div className="wv-carttotal"><span>Subtotal</span><strong>{egp(total)}</strong></div><button className="wv-primary wv-wide" disabled={!count} onClick={()=>setCheckout(true)}>Checkout <ArrowRight size={18}/></button><p className="wv-muted">Shipping to be configured before launch.</p></>}</aside></div>}
+ </main>
 }
