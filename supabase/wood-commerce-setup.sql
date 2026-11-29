@@ -47,7 +47,7 @@ create policy wood_products_public_read on public.wood_products for select to an
 create policy wood_settings_read on public.wood_store_settings for select to anon,authenticated using(true);
 grant select,insert,update on public.wood_products,public.wood_store_settings,public.wood_orders,public.wood_order_items to service_role;
 -- Atomic, service-only checkout. Server generates authoritative totals and validates quantities.
-create function public.wood_checkout(p_request uuid,p_name text,p_phone text,p_governorate text,p_address text,p_items jsonb)
+create function public.wood_checkout(p_request uuid,p_name text,p_phone text,p_governorate text,p_address text,p_items jsonb,p_expected_total integer)
 returns jsonb language plpgsql security invoker set search_path='' as $$
 declare cfg public.wood_store_settings%rowtype; pr public.wood_products%rowtype; item jsonb;
 oid uuid; tok uuid; subtotal_value integer:=0; unit_value integer; quantity_value integer; size_value text;
@@ -85,6 +85,7 @@ begin
   subtotal_value:=subtotal_value+quantity_value*unit_value;
   records:=records||jsonb_build_array(jsonb_build_object('slug',pr.slug,'title',pr.title,'size',size_value,'engraving',engraving_value,'gift',gift_value,'back',back_value,'qty',quantity_value,'price',unit_value));
  end loop;
+ if p_expected_total is null or p_expected_total<>subtotal_value+cfg.shipping_fee then raise exception 'PRICE_CHANGED' using errcode='22023'; end if;
  insert into public.wood_orders(request_id,customer_name,phone,governorate,address,subtotal,shipping_fee,total) values(p_request,btrim(p_name),p_phone,btrim(p_governorate),btrim(p_address),subtotal_value,cfg.shipping_fee,subtotal_value+cfg.shipping_fee) returning id,tracking_token into oid,tok;
  for item in select value from jsonb_array_elements(records) loop
   insert into public.wood_order_items(order_id,product_slug,product_title,size,engraving,gift_box,back_engraving,quantity,unit_price) values(oid,item->>'slug',item->>'title',item->>'size',item->>'engraving',(item->>'gift')::boolean,item->>'back',(item->>'qty')::integer,(item->>'price')::integer);
@@ -92,8 +93,8 @@ begin
  return jsonb_build_object('id',oid,'tracking_token',tok,'total',subtotal_value+cfg.shipping_fee,'status','pending');
 end;
 $$;
-revoke all on function public.wood_checkout(uuid,text,text,text,text,jsonb) from public,anon,authenticated;
-grant execute on function public.wood_checkout(uuid,text,text,text,text,jsonb) to service_role;
+revoke all on function public.wood_checkout(uuid,text,text,text,text,jsonb,integer) from public,anon,authenticated;
+grant execute on function public.wood_checkout(uuid,text,text,text,text,jsonb,integer) to service_role;
 -- Admin roles are assigned through trusted app_metadata, never user_metadata.
 grant select on public.wood_orders,public.wood_order_items to authenticated;
 grant update(status) on public.wood_orders to authenticated;
